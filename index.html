@@ -27,18 +27,13 @@
   .sub { text-align: center; color: #6b7280; margin-bottom: 24px; font-size: .95rem; }
 
   .toolbar {
-    max-width: 820px;
-    margin: 0 auto 20px;
-    display: flex;
-    gap: 10px;
-    justify-content: center;
-    flex-wrap: wrap;
+    max-width: 820px; margin: 0 auto 20px;
+    display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
   }
   .toolbar button, .uploader label.btn {
     background: var(--accent); color:#fff; border:none;
     padding: 11px 18px; border-radius: 10px; cursor: pointer;
-    font-weight: 600; font-size: .92rem;
-    transition: .15s;
+    font-weight: 600; font-size: .92rem; transition: .15s;
   }
   .toolbar button:hover, .uploader label.btn:hover { filter: brightness(1.08); }
   .toolbar button.refresh { background: #ef4444; }
@@ -46,13 +41,9 @@
   .toolbar button.pdf   { background: #7c3aed; }
 
   .uploader {
-    max-width: 820px;
-    margin: 0 auto 24px;
-    background: #fff;
-    border-radius: var(--card-radius);
-    padding: 20px;
-    box-shadow: var(--shadow);
-    text-align: center;
+    max-width: 820px; margin: 0 auto 24px;
+    background: #fff; border-radius: var(--card-radius);
+    padding: 20px; box-shadow: var(--shadow); text-align: center;
   }
   .uploader input[type=file] { display: none; }
   .uploader .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-bottom:10px; }
@@ -60,59 +51,45 @@
   .status { margin-top: 10px; font-size: .9rem; color: #6b7280; }
 
   .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 16px;
-    max-width: 1100px;
-    margin: 0 auto;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px; max-width: 1100px; margin: 0 auto;
   }
   .box {
-    border-radius: var(--card-radius);
-    padding: 18px 18px 18px 22px;
-    color: #fff;
-    cursor: pointer;
-    box-shadow: var(--shadow);
-    position: relative;
-    overflow: hidden;
-    transition: transform .15s ease, box-shadow .15s ease;
-    min-height: 110px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+    border-radius: var(--card-radius); padding: 18px 18px 18px 22px;
+    color: #fff; cursor: pointer; box-shadow: var(--shadow);
+    position: relative; overflow: hidden; transition: transform .15s ease, box-shadow .15s ease;
+    min-height: 110px; display: flex; flex-direction: column; justify-content: space-between;
   }
   .box:hover { transform: translateY(-3px); box-shadow: 0 10px 26px rgba(0,0,0,0.14); }
   .box .num { font-size: .8rem; opacity: .85; font-weight: 700; text-transform: uppercase; }
   .box .title { font-size: 1.05rem; font-weight: 700; line-height: 1.3; margin-top: 6px; }
   .box .count {
     position: absolute; right: 14px; bottom: 12px;
-    background: rgba(255,255,255,.22);
-    font-size: .75rem; padding: 3px 8px; border-radius: 999px;
+    background: rgba(255,255,255,.22); font-size: .75rem; padding: 3px 8px; border-radius: 999px;
   }
 
   .back-btn {
-    display: inline-block; margin: 0 auto 18px;
-    background: #fff; border: 1px solid #e5e7eb;
-    padding: 9px 16px; border-radius: 10px;
+    display: inline-block; margin: 0 auto 18px; background: #fff;
+    border: 1px solid #e5e7eb; padding: 9px 16px; border-radius: 10px;
     cursor: pointer; font-weight: 600; color: #374151;
   }
   .back-btn:hover { background: #f9fafb; }
   .center { text-align: center; }
 
   .content-card {
-    max-width: 820px; margin: 0 auto;
-    background: #fff; border-radius: var(--card-radius);
-    box-shadow: var(--shadow); padding: 24px;
+    max-width: 820px; margin: 0 auto; background: #fff;
+    border-radius: var(--card-radius); box-shadow: var(--shadow); padding: 24px;
   }
   .content-card h2 { margin-top: 0; color: var(--head-color, #111); }
   
-  /* Clean text formatting for readability */
+  /* Fixed text formatting for readability */
   .content-card .body {
     white-space: pre-wrap;
     word-wrap: break-word;
     line-height: 1.8;
     color: #1f2937;
     font-size: 1.05rem;
-    letter-spacing: 0.2px;
+    letter-spacing: 0.3px;
   }
 
   /* Word-by-word highlighting */
@@ -361,7 +338,6 @@ function openContent(sec, sub) {
     </div>
   `;
   
-  // Store raw text to speak later
   window.rawBodyText = bodyText;
 }
 
@@ -390,7 +366,6 @@ function speakCurrent() {
     if (/^\s+$/.test(token)) {
       html += token; // Keep space/newline exactly as is
     } else if (token.length > 0) {
-      // Store the exact word without spaces
       html += `<span class="word" data-word="${escapeHtml(token)}">${escapeHtml(token)}</span>`;
     }
   });
@@ -434,18 +409,15 @@ function speakCurrent() {
   speechSynthesis.speak(utter);
 }
 
-// Maps the character index from speech synthesis to the correct word span
 function getWordIndexFromCharIndex(charIndex) {
   let curChar = 0;
   for (let i = 0; i < wordElements.length; i++) {
     const word = wordElements[i].innerText;
-    // Find where this word starts in the full text
     const wordStart = fullTextStr.indexOf(word, curChar);
     if (wordStart === -1) continue; 
     
     const wordEnd = wordStart + word.length;
     
-    // If the spoken charIndex falls within this word
     if (charIndex >= wordStart && charIndex < wordEnd) {
       return i;
     }
@@ -461,7 +433,6 @@ function highlightWord(idx) {
   const el = wordElements[idx];
   if (el) {
     el.classList.add('active');
-    // Scroll to keep highlighted word in center of screen
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     lastHighlightIndex = idx;
   }
@@ -509,6 +480,7 @@ document.getElementById('pdfInput').addEventListener('change', async (e) => {
   await loadPdf(f);
 });
 
+/* 🔥 FIXED: Highly accurate PDF parsing algorithm 🔥 */
 async function loadPdf(file) {
   app.innerHTML = `<div class="loader">Extracting PDF text</div>`;
   document.getElementById('status').textContent = `Loading: ${file.name}…`;
@@ -521,22 +493,34 @@ async function loadPdf(file) {
       const page = await pdf.getPage(p);
       const textContent = await page.getTextContent();
       
-      let lastY = null;
+      // 1. Sort items top-to-bottom (Y descending), then left-to-right (X ascending)
+      const items = textContent.items
+        .filter(it => it.str && it.str.trim().length > 0)
+        .sort((a, b) => {
+          const yDiff = b.transform[5] - a.transform[5]; // Y axis
+          if (Math.abs(yDiff) > 5) return yDiff; // If Y difference is big, it's a new line
+          return a.transform[4] - b.transform[4]; // Otherwise, sort by X axis
+        });
+
       let pageText = '';
+      let lastY = null;
       
-      // Improved grouping algorithm using height and Y coordinates
-      textContent.items.forEach(item => {
-        if (!item.str) return;
+      // 2. Reconstruct the text line-by-line
+      items.forEach(item => {
+        const y = item.transform[5];
         
-        // If the Y coordinate changes significantly, it's a new line
-        if (lastY !== null && Math.abs(item.transform[5] - lastY) > 4) {
-          pageText += '\n';
+        if (lastY !== null && Math.abs(y - lastY) > 5) {
+          pageText += '\n'; // New visual line detected
         } else if (lastY !== null) {
-          pageText += ' '; // Add space between items on the same line
+          // Same line: check if we need a space
+          const gap = item.transform[4] - (items[items.indexOf(item)-1]?.transform[4] || 0);
+          // If words are very far apart, add extra space (column separation)
+          if (gap > 50) pageText += '   '; 
+          else pageText += ' ';
         }
         
         pageText += item.str;
-        lastY = item.transform[5];
+        lastY = y;
       });
       
       fullText += pageText + '\n\n';
