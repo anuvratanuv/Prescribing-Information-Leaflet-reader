@@ -13,7 +13,7 @@
     --card-radius: 16px;
     --shadow: 0 6px 20px rgba(0,0,0,0.08);
     --accent: #2563eb;
-    --hl: #fde047; /* Highlight color */
+    --hl: #fde047; 
   }
   * { box-sizing: border-box; }
   body {
@@ -79,10 +79,11 @@
   .content-card {
     max-width: 820px; margin: 0 auto; background: #fff;
     border-radius: var(--card-radius); box-shadow: var(--shadow); padding: 24px;
+    overflow-x: auto; /* allows horizontal scrolling for wide tables */
   }
   .content-card h2 { margin-top: 0; color: var(--head-color, #111); }
   
-  /* Fixed text formatting for readability */
+  /* Default text formatting */
   .content-card .body {
     white-space: pre-wrap;
     word-wrap: break-word;
@@ -90,6 +91,19 @@
     color: #1f2937;
     font-size: 1.05rem;
     letter-spacing: 0.3px;
+  }
+
+  /* Table Mode formatting (keeps columns perfectly aligned) */
+  .content-card .body.is-table {
+    font-family: "Courier New", Courier, monospace;
+    font-size: 0.9rem;
+    background: #f8fafc;
+    padding: 15px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    white-space: pre;
+    overflow-x: auto;
+    line-height: 1.5;
   }
 
   /* Word-by-word highlighting */
@@ -162,10 +176,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
 <script>
-/* Setup pdf.js Worker */
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-/* ================== STATE ================== */
 let DATA = [];
 let viewStack = [];
 const app = document.getElementById('app');
@@ -321,6 +333,9 @@ function openContent(sec, sub) {
   const headColor = sec._color || (sec._color = colorFor(DATA.indexOf(sec), DATA.length));
   const title = sub ? `${sub.number} ${sub.title}` : `${sec.number} ${sec.title}`;
   const bodyText = (sub ? sub.text : sec.body) || '(No text content found for this section.)';
+  
+  // Detect if this content looks like a table (contains " | " pipe separators)
+  const isTable = bodyText.includes(' | ');
 
   app.innerHTML = `
     <div class="center"><button class="back-btn" onclick="goBack()">← Back</button></div>
@@ -334,7 +349,7 @@ function openContent(sec, sub) {
         <button id="speakBtn" onclick="speakCurrent()">🔊 Listen</button>
         <button id="stopBtn" class="stop" onclick="stopSpeak()" disabled>⏹ Stop</button>
       </div>
-      <div class="body" id="bodyContainer">${escapeHtml(bodyText)}</div>
+      <div class="body ${isTable ? 'is-table' : ''}" id="bodyContainer">${escapeHtml(bodyText)}</div>
     </div>
   `;
   
@@ -364,7 +379,7 @@ function speakCurrent() {
   
   tokens.forEach(token => {
     if (/^\s+$/.test(token)) {
-      html += token; // Keep space/newline exactly as is
+      html += token; 
     } else if (token.length > 0) {
       html += `<span class="word" data-word="${escapeHtml(token)}">${escapeHtml(token)}</span>`;
     }
@@ -480,7 +495,7 @@ document.getElementById('pdfInput').addEventListener('change', async (e) => {
   await loadPdf(f);
 });
 
-/* 🔥 FIXED: Highly accurate PDF parsing algorithm 🔥 */
+/* 🔥 FINAL PDF PARSING ALGORITHM 🔥 */
 async function loadPdf(file) {
   app.innerHTML = `<div class="loader">Extracting PDF text</div>`;
   document.getElementById('status').textContent = `Loading: ${file.name}…`;
@@ -493,41 +508,53 @@ async function loadPdf(file) {
       const page = await pdf.getPage(p);
       const textContent = await page.getTextContent();
       
-      // 1. Sort items top-to-bottom (Y descending), then left-to-right (X ascending)
-      const items = textContent.items
-        .filter(it => it.str && it.str.trim().length > 0)
-        .sort((a, b) => {
-          const yDiff = b.transform[5] - a.transform[5]; // Y axis
-          if (Math.abs(yDiff) > 5) return yDiff; // If Y difference is big, it's a new line
-          return a.transform[4] - b.transform[4]; // Otherwise, sort by X axis
-        });
-
-      let pageText = '';
+      const items = textContent.items.filter(it => it.str && it.str.trim().length > 0);
+      
+      // Group items into visual lines based on Y coordinate
+      const lines = [];
+      let currentLine = [];
       let lastY = null;
       
-      // 2. Reconstruct the text line-by-line
       items.forEach(item => {
         const y = item.transform[5];
-        
         if (lastY !== null && Math.abs(y - lastY) > 5) {
-          pageText += '\n'; // New visual line detected
-        } else if (lastY !== null) {
-          // Same line: check if we need a space
-          const gap = item.transform[4] - (items[items.indexOf(item)-1]?.transform[4] || 0);
-          // If words are very far apart, add extra space (column separation)
-          if (gap > 50) pageText += '   '; 
-          else pageText += ' ';
+          // New line, sort the previous line by X axis (left to right)
+          currentLine.sort((a, b) => a.transform[4] - b.transform[4]);
+          lines.push(currentLine);
+          currentLine = [];
         }
-        
-        pageText += item.str;
+        currentLine.push(item);
         lastY = y;
       });
+      if (currentLine.length > 0) {
+        currentLine.sort((a, b) => a.transform[4] - b.transform[4]);
+        lines.push(currentLine);
+      }
+
+      let pageText = '';
       
-      fullText += pageText + '\n\n';
+      // Reconstruct text with | separators for large gaps (tables)
+      lines.forEach(lineItems => {
+        let lineStr = '';
+        for (let i = 0; i < lineItems.length; i++) {
+          const item = lineItems[i];
+          if (i > 0) {
+            const prevItem = lineItems[i - 1];
+            // Calculate gap between current word and previous word
+            const gap = item.transform[4] - (prevItem.transform[4] + prevItem.width);
+            if (gap > 25) {
+              lineStr += ' | '; // Large gap = column separator
+            } else if (gap > 2) {
+              lineStr += ' ';   // Normal space
+            }
+          }
+          lineStr += item.str;
+        }
+        pageText += lineStr + '\n';
+      });
+      
+      fullText += pageText + '\n';
     }
-    
-    // Clean up excessive newlines from the extraction process
-    fullText = fullText.replace(/\n{3,}/g, '\n\n');
     
     loadText(fullText, file.name);
     toast(`PDF loaded (${pdf.numPages} pages)`);
