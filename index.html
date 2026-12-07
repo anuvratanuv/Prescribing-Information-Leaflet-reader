@@ -194,7 +194,6 @@ let DATA = [];
 let viewStack = [];
 let loadedPdfDoc = null; 
 let RAW_TEXT = '';
-let autoNumber = 1; // For headings without explicit numbers
 const app = document.getElementById('app');
 const refreshBtn = document.getElementById('refreshBtn');
 const fullTextBtn = document.getElementById('fullTextBtn');
@@ -206,12 +205,13 @@ function parsePI(text) {
   let current = null;
   let currentSub = null;
   let currentPage = 1;
-  autoNumber = 1;
+  let autoNumber = 1;
 
   // First pass: Count word occurrences to identify repeating headers/footers
   const wordCounts = {};
   lines.forEach(line => {
     const clean = line.trim();
+    // Count lines that are short and ALL CAPS
     if (clean.length > 2 && clean.length < 80 && /^[A-Z0-9\s\-\/&()]+$/.test(clean)) {
       wordCounts[clean] = (wordCounts[clean] || 0) + 1;
     }
@@ -269,7 +269,7 @@ function parsePI(text) {
     
     // 3. Check ALL CAPS heading
     if (capsRe.test(line) && line.split(' ').length <= 8) {
-      // Skip if it's a repeating header/footer (more than 3 occurrences)
+      // Skip if it's a repeating header/footer
       if (wordCounts[line] > 3) continue;
 
       pushTop();
