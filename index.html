@@ -194,6 +194,7 @@ let DATA = [];
 let viewStack = [];
 let loadedPdfDoc = null; 
 let RAW_TEXT = '';
+let autoNumber = 1; // For headings without explicit numbers
 const app = document.getElementById('app');
 const refreshBtn = document.getElementById('refreshBtn');
 const fullTextBtn = document.getElementById('fullTextBtn');
@@ -205,12 +206,21 @@ function parsePI(text) {
   let current = null;
   let currentSub = null;
   let currentPage = 1;
+  autoNumber = 1;
 
-  // Match Numbered headings (e.g., "1. INDICATIONS", "2.1 DOSAGE")
-  const topRe  = /^\s*(\d{1,2})[\.\)\s]\s+(.{3,80})$/; 
-  const subRe  = /^\s*(\d{1,2}\.\d{1,2})[\.\)\s]?\s+(.{3,80})$/; 
-  // Match ALL CAPS headings without numbers
-  const capsRe = /^[A-Z][A-Z0-9 ,\-\/&()]{4,80}$/;
+  // First pass: Count word occurrences to identify repeating headers/footers
+  const wordCounts = {};
+  lines.forEach(line => {
+    const clean = line.trim();
+    if (clean.length > 2 && clean.length < 80 && /^[A-Z0-9\s\-\/&()]+$/.test(clean)) {
+      wordCounts[clean] = (wordCounts[clean] || 0) + 1;
+    }
+  });
+
+  // Regex rules
+  const topRe  = /^\s*(\d{1,2})[\.\)\s]\s*(.{3,80})$/; 
+  const subRe  = /^\s*(\d{1,2}\.\d{1,2})[\.\)\s]?\s*(.{3,80})$/; 
+  const capsRe = /^[A-Z][A-Z0-9 ,\-\/&()]{3,80}$/;
 
   const pushSub = () => {
     if (current && currentSub && currentSub.text.trim()) {
@@ -220,7 +230,7 @@ function parsePI(text) {
   };
   const pushTop = () => {
     pushSub();
-    if (current && (current.title || current.subsections.length || current.body)) {
+    if (current && (current.title || current.subsections.length || current.body.trim())) {
       sections.push(current);
     }
     current = null;
@@ -236,42 +246,47 @@ function parsePI(text) {
 
     if (!line) {
       if (currentSub) currentSub.text += '\n';
+      else if (current) current.body += '\n';
       continue;
     }
     
     let m;
     
-    // 1. Check Sub-heading
+    // 1. Check Sub-heading (e.g., "2.1 Dosage")
     if ((m = line.match(subRe)) && current) {
       pushSub();
       currentSub = { number: m[1], title: cleanTitle(m[2]), text: '', page: currentPage };
       continue;
     }
     
-    // 2. Check Top Heading
+    // 2. Check Top Heading (e.g., "1 INDICATIONS")
     if ((m = line.match(topRe))) {
       pushTop();
       current = { number: m[1], title: cleanTitle(m[2]), subsections: [], body: '', page: currentPage };
+      autoNumber = parseInt(m[1]) + 1;
       continue;
     }
     
-    // 3. Check ALL CAPS heading (Strict limit: no commas, max 8 words, no lowercase letters)
-    if (capsRe.test(line) && line.split(' ').length <= 8 && !line.includes(',')) {
+    // 3. Check ALL CAPS heading
+    if (capsRe.test(line) && line.split(' ').length <= 8) {
+      // Skip if it's a repeating header/footer (more than 3 occurrences)
+      if (wordCounts[line] > 3) continue;
+
       pushTop();
-      current = { number: '—', title: cleanTitle(line), subsections: [], body: '', page: currentPage };
+      current = { number: String(autoNumber++), title: cleanTitle(line), subsections: [], body: '', page: currentPage };
       continue;
     }
     
-    // 4. Fallback: Normal text (Stops long sentences from becoming headings)
+    // 4. Normal text body
     if (currentSub) currentSub.text += (currentSub.text ? '\n' : '') + line;
     else if (current) current.body += (current.body ? '\n' : '') + line;
-    else current = { number: '—', title: 'Document Start', subsections: [], body: line, page: currentPage };
+    else current = { number: String(autoNumber++), title: 'Document Start', subsections: [], body: line, page: currentPage };
   }
   
   pushTop();
 
   if (!sections.length) {
-    sections.push({ number: '—', title: 'Full Document', body: text.trim(), subsections: [], page: 1 });
+    sections.push({ number: '1', title: 'Full Document', body: text.trim(), subsections: [], page: 1 });
   }
   return sections;
 }
