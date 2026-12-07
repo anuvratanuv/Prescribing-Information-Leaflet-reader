@@ -128,7 +128,7 @@
   /* PDF Viewer Overlay */
   #pdfModal {
     display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-    background: rgba(0,0,0,0.8); z-index: 10000; flex-direction: column;
+    background: rgba(0,0,0,0.85); z-index: 10000; flex-direction: column;
   }
   #pdfModal.active { display: flex; }
   .pdf-header {
@@ -189,20 +189,23 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 
 let DATA = [];
 let viewStack = [];
-let loadedPdfDoc = null; // Store original PDF
+let loadedPdfDoc = null; 
 const app = document.getElementById('app');
 const refreshBtn = document.getElementById('refreshBtn');
 
-/* ================== PARSER ================== */
+/* ================== SMART PARSER ================== */
 function parsePI(text) {
   const lines = text.replace(/\r/g, '').split('\n');
   const sections = [];
   let current = null;
   let currentSub = null;
+  let currentPage = 1;
+  let fallbackCounter = 0;
 
-  const topRe  = /^\s*(\d{1,2})[\.\)\s]\s+(.{2,120})$/;
-  const subRe  = /^\s*(\d{1,2}\.\d{1,2})[\.\)\s]?\s+(.{2,120})$/;
-  const capsRe = /^\s*([A-Z][A-Z0-9 ,\-\/&()]{4,80})\s*$/;
+  // Regex rules
+  const topRe  = /^\s*(\d{1,2})[\.\)\s]\s+([A-Z][A-Za-z0-9 ,\-\/&()]{3,80})$/; // 1 DOSAGE
+  const subRe  = /^\s*(\d{1,2}\.\d{1,2})[\.\)\s]?\s+([A-Z][A-Za-z0-9 ,\-\/&()]{3,80})$/; // 2.1 Dosage
+  const capsRe = /^[A-Z][A-Z0-9 ,\-\/&()]{4,80}$/; // ALL CAPS HEADING
 
   const pushSub = () => {
     if (current && currentSub && currentSub.text.trim()) {
@@ -221,9 +224,10 @@ function parsePI(text) {
   for (let raw of lines) {
     const line = raw.trim();
     
-    // Check for page markers injected by PDF parser
+    // Catch page markers
     if (line.startsWith('[PAGE:')) {
-      if (current) current.page = parseInt(line.replace('[PAGE:', '').replace(']', ''));
+      currentPage = parseInt(line.replace('[PAGE:', '').replace(']', ''));
+      if (current) current.page = currentPage;
       continue;
     }
 
@@ -231,39 +235,46 @@ function parsePI(text) {
       if (currentSub) currentSub.text += '\n';
       continue;
     }
+    
     let m;
+    
+    // Check for Sub-heading (e.g., "2.1 Dosage")
     if ((m = line.match(subRe)) && current) {
       pushSub();
-      currentSub = { number: m[1], title: cleanTitle(m[2]), text: '', page: current.page };
+      currentSub = { number: m[1], title: cleanTitle(m[2]), text: '', page: currentPage };
       continue;
     }
-    if ((m = line.match(topRe)) && parseInt(m[1]) <= 30 && isHeadingLike(m[2])) {
+    
+    // Check for Top Heading with Number (e.g., "1 INDICATIONS")
+    if ((m = line.match(topRe))) {
       pushTop();
-      current = { number: m[1], title: cleanTitle(m[2]), subsections: [], body: '', page: 1 };
+      current = { number: m[1], title: cleanTitle(m[2]), subsections: [], body: '', page: currentPage };
+      fallbackCounter = 0;
       continue;
     }
-    if (capsRe.test(line) && line.split(' ').length <= 10 && !/\d{3,}/.test(line)) {
+    
+    // Check for ALL-CAPS Heading WITHOUT Number (e.g., "WARNINGS")
+    if (capsRe.test(line) && line.split(' ').length <= 8 && !/\d{3,}/.test(line)) {
       pushTop();
-      current = { number: String(sections.length + 1), title: cleanTitle(line), subsections: [], body: '', page: 1 };
+      fallbackCounter++;
+      current = { number: '—', title: cleanTitle(line), subsections: [], body: '', page: currentPage };
       continue;
     }
+    
+    // Fallback: Normal text goes into current sub-section or section
     if (currentSub) currentSub.text += (currentSub.text ? '\n' : '') + line;
     else if (current) current.body += (current.body ? '\n' : '') + line;
-    else current = { number: '0', title: 'Preamble', subsections: [], body: line, page: 1 };
+    else current = { number: '—', title: 'Preamble', subsections: [], body: line, page: currentPage };
   }
+  
   pushTop();
 
   if (!sections.length) {
-    sections.push({ number: '1', title: 'Full Document', body: text.trim(), subsections: [], page: 1 });
+    sections.push({ number: '—', title: 'Full Document', body: text.trim(), subsections: [], page: 1 });
   }
   return sections;
 }
-function isHeadingLike(s) {
-  const t = s.trim();
-  if (t.length > 90) return false;
-  if (/[.!?]$/.test(t) && t.split(' ').length > 6) return false;
-  return /[A-Za-z]/.test(t);
-}
+
 function cleanTitle(s) {
   return s.replace(/^[\.\-\s]+/, '').replace(/\s+/g, ' ').trim();
 }
@@ -295,7 +306,7 @@ function renderHome() {
     box.style.background = `linear-gradient(135deg, ${colorFor(i, DATA.length)}, ${colorFor(i+1, DATA.length, 65, 45)})`;
     box.innerHTML = `
       <div>
-        <div class="num">Section ${sec.number}</div>
+        <div class="num">Section ${escapeHtml(sec.number)}</div>
         <div class="title">${escapeHtml(sec.title)}</div>
       </div>
       ${sec.subsections.length ? `<div class="count">${sec.subsections.length} sub</div>` : ''}
@@ -354,7 +365,6 @@ function openContent(sec, sub) {
   
   const isTable = bodyText.includes(' | ');
 
-  // Show PDF button only if a PDF is loaded
   const pdfBtnHtml = loadedPdfDoc ? 
     `<button class="pdf-view" onclick="showPdfPage(${pageNum})">📄 View Original PDF</button>` : '';
 
@@ -534,7 +544,7 @@ function closePdfModal() {
 /* ================== FILE LOADERS ================== */
 document.getElementById('fileInput').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  loadedPdfDoc = null; // Clear PDF if txt uploaded
+  loadedPdfDoc = null;
   const text = await f.text();
   loadText(text, f.name);
 });
@@ -556,7 +566,7 @@ async function loadPdf(file) {
       const page = await loadedPdfDoc.getPage(p);
       const textContent = await page.getTextContent();
       
-      fullText += `\n[PAGE:${p}]\n`; // Inject page marker for mapping
+      fullText += `\n[PAGE:${p}]\n`; 
 
       const items = textContent.items.filter(it => it.str && it.str.trim().length > 0);
       
